@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep oceanic teal diagonal gradient -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="104"
+                android:endY="104"
+                android:startX="8"
+                android:startY="6"
+                android:type="linear">
+                <item
+                    android:color="#165C53"
+                    android:offset="0.0" />
+                <item
+                    android:color="#0E3D37"
+                    android:offset="0.52" />
+                <item
+                    android:color="#07221F"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft top-left ambient sheen -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="32"
+                android:centerY="28"
+                android:gradientRadius="68"
+                android:type="radial">
+                <item
+                    android:color="#4038B29F"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00165C53"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

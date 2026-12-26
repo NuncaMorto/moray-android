@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Moray</string>
+    <string name="widget_today_label">Moray — Hoje</string>
+    <string name="widget_today_description">Suas tarefas de hoje com conclusão rápida</string>
+    <string name="widget_quick_add_label">Moray — Captura Rápida</string>
+    <string name="widget_quick_add_description">Atalho compacto para criar tarefa ou iniciar Modo Foco</string>
+    <string name="notification_channel_reminders_name">Lembretes de Tarefas</string>
+    <string name="notification_channel_reminders_desc">Alertas programados para suas tarefas no Moray</string>
+    <string name="notification_channel_urgent_name">Lembretes Urgentes</string>
+    <string name="notification_channel_urgent_desc">Alertas de alta prioridade para tarefas urgentes</string>
+    <string name="tile_quick_capture_label">Moray Captura</string>
+    <string name="tile_quick_capture_subtitle">Nova tarefa</string>
+    <string name="shortcut_quick_add_short">Nova tarefa</string>
+    <string name="shortcut_quick_add_long">Criar nova tarefa</string>
+    <string name="shortcut_focus_short">Modo Foco</string>
+    <string name="shortcut_focus_long">Iniciar Modo Foco</string>
+    <string name="share_to_moray_label">Salvar no Moray</string>
+</resources>
