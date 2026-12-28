@@ -46,6 +46,8 @@ import com.moray.todo.core.designsystem.formatTimePt
 import com.moray.todo.data.repository.TodayWidgetSnapshot
 import com.moray.todo.domain.model.Priority
 import com.moray.todo.domain.model.Task
+import com.moray.todo.domain.model.UserPreferences
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
 private val TaskIdParamKey = ActionParameters.Key<String>("task_id")
@@ -72,10 +74,13 @@ class TodayTasksWidget : GlanceAppWidget() {
         val app = context.applicationContext as? MorayApplication
         val snapshot = app?.taskRepository?.getTodayWidgetSnapshot()
             ?: TodayWidgetSnapshot(emptyList(), 0)
+        val prefs = runCatching { app?.preferencesRepository?.preferencesFlow?.first() }
+            .getOrNull() ?: UserPreferences()
         val today = LocalDate.now()
+        val colors = MorayGlanceTheme.colorProvidersFor(prefs.palette, prefs.themeMode)
 
         provideContent {
-            GlanceTheme {
+            GlanceTheme(colors = colors) {
                 WidgetContent(
                     context = context,
                     tasks = snapshot.activeTasks,
@@ -106,17 +111,19 @@ class TodayTasksWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(GlanceTheme.colors.surface)
-                .cornerRadius(24.dp)
-                .padding(16.dp)
+                .cornerRadius(26.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
+            // Cabeçalho editorial: "Hoje  3 restantes" + botão squircle 1-toque (+)
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Row(
                     modifier = GlanceModifier
                         .defaultWeight()
-                        .clickable(actionStartActivity(openAppIntent))
+                        .clickable(actionStartActivity(openAppIntent)),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Hoje",
@@ -126,18 +133,21 @@ class TodayTasksWidget : GlanceAppWidget() {
                             fontWeight = FontWeight.Bold
                         )
                     )
+                    Spacer(modifier = GlanceModifier.width(8.dp))
                     Text(
-                        text = buildHeaderSubtitle(tasks.size, completedTodayCount),
+                        text = buildHeaderCountLabel(tasks.size, completedTodayCount),
+                        maxLines = 1,
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 12.sp
+                            color = GlanceTheme.colors.primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     )
                 }
 
                 Box(
                     modifier = GlanceModifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .cornerRadius(14.dp)
                         .background(GlanceTheme.colors.primary)
                         .clickable(actionStartActivity(quickAddIntent)),
@@ -147,37 +157,27 @@ class TodayTasksWidget : GlanceAppWidget() {
                         provider = ImageProvider(R.drawable.ic_tile_quick_add),
                         contentDescription = "Nova tarefa",
                         colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
-                        modifier = GlanceModifier.size(20.dp)
+                        modifier = GlanceModifier.size(18.dp)
                     )
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
-
-            // Hairline divisória editorial abaixo do cabeçalho
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(GlanceTheme.colors.surfaceVariant)
-            ) {}
-
-            Spacer(modifier = GlanceModifier.height(6.dp))
+            Spacer(modifier = GlanceModifier.height(8.dp))
 
             if (tasks.isEmpty()) {
                 if (completedTodayCount > 0) {
                     Column(
                         modifier = GlanceModifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                            .padding(horizontal = 8.dp, vertical = 10.dp)
                             .clickable(actionStartActivity(openAppIntent)),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = GlanceModifier
-                                .size(34.dp)
-                                .cornerRadius(17.dp)
+                                .size(32.dp)
+                                .cornerRadius(16.dp)
                                 .background(GlanceTheme.colors.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -185,19 +185,18 @@ class TodayTasksWidget : GlanceAppWidget() {
                                 provider = ImageProvider(R.drawable.ic_widget_check),
                                 contentDescription = "Dia concluído",
                                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
-                                modifier = GlanceModifier.size(18.dp)
+                                modifier = GlanceModifier.size(16.dp)
                             )
                         }
-                        Spacer(modifier = GlanceModifier.height(8.dp))
+                        Spacer(modifier = GlanceModifier.height(6.dp))
                         Text(
-                            text = "Dia 100% concluído",
+                            text = "Dia concluído",
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
-                        Spacer(modifier = GlanceModifier.height(2.dp))
                         Text(
                             text = if (completedTodayCount == 1) {
                                 "1 tarefa finalizada hoje"
@@ -218,7 +217,7 @@ class TodayTasksWidget : GlanceAppWidget() {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Dia leve. Toque no botão para capturar algo.",
+                            text = "Dia leve. Toque em + para capturar.",
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurfaceVariant,
                                 fontSize = 13.sp
@@ -227,10 +226,10 @@ class TodayTasksWidget : GlanceAppWidget() {
                     }
                 }
             } else {
-                val visibleTasks = tasks.take(6)
+                val visibleTasks = tasks.take(4)
                 LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                     itemsIndexed(visibleTasks) { index, task ->
-                        val metaLine = buildTaskMetaSummary(task, today)
+                        val trailingTime = buildTrailingTimeLabel(task, today)
                         val isHigh = task.priority == Priority.HIGH
                         val openTaskIntent = Intent(context, MainActivity::class.java).apply {
                             putExtra(MainActivity.EXTRA_OPEN_TASK_ID, task.id)
@@ -240,12 +239,12 @@ class TodayTasksWidget : GlanceAppWidget() {
                             Row(
                                 modifier = GlanceModifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = GlanceModifier
-                                        .size(40.dp)
+                                        .size(38.dp)
                                         .clickable(
                                             actionRunCallback<ToggleTaskWidgetAction>(
                                                 actionParametersOf(TaskIdParamKey to task.id)
@@ -264,40 +263,49 @@ class TodayTasksWidget : GlanceAppWidget() {
                                         modifier = GlanceModifier.size(18.dp)
                                     )
                                 }
-                                Column(
+                                Text(
+                                    text = task.title,
+                                    maxLines = 1,
                                     modifier = GlanceModifier
                                         .defaultWeight()
-                                        .padding(end = 6.dp)
-                                        .clickable(actionStartActivity(openTaskIntent))
-                                ) {
+                                        .padding(end = 8.dp)
+                                        .clickable(actionStartActivity(openTaskIntent)),
+                                    style = TextStyle(
+                                        color = GlanceTheme.colors.onSurface,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                                if (trailingTime.isNotEmpty()) {
                                     Text(
-                                        text = task.title,
+                                        text = trailingTime,
                                         maxLines = 1,
                                         style = TextStyle(
-                                            color = GlanceTheme.colors.onSurface,
-                                            fontSize = 13.sp,
+                                            color = if (task.isOverdueScheduled(today)) {
+                                                GlanceTheme.colors.error
+                                            } else {
+                                                GlanceTheme.colors.primary
+                                            },
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                     )
-                                    if (metaLine.isNotEmpty()) {
-                                        Text(
-                                            text = metaLine,
-                                            maxLines = 1,
-                                            style = TextStyle(
-                                                color = GlanceTheme.colors.onSurfaceVariant,
-                                                fontSize = 11.sp
-                                            )
-                                        )
-                                    }
                                 }
                             }
+                            // Hairline inset alinhada ao texto (referência Figma Página 14)
                             if (index < visibleTasks.lastIndex) {
                                 Box(
                                     modifier = GlanceModifier
                                         .fillMaxWidth()
-                                        .height(1.dp)
-                                        .background(GlanceTheme.colors.surfaceVariant)
-                                ) {}
+                                        .padding(start = 38.dp)
+                                ) {
+                                    Box(
+                                        modifier = GlanceModifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(GlanceTheme.colors.surfaceVariant)
+                                    ) {}
+                                }
                             }
                         }
                     }
@@ -306,27 +314,18 @@ class TodayTasksWidget : GlanceAppWidget() {
         }
     }
 
-    private fun buildHeaderSubtitle(pendingCount: Int, completedTodayCount: Int): String = when {
+    private fun buildHeaderCountLabel(pendingCount: Int, completedTodayCount: Int): String = when {
         pendingCount == 0 && completedTodayCount > 0 ->
-            if (completedTodayCount == 1) "1 concluída hoje" else "$completedTodayCount concluídas hoje"
-        pendingCount == 0 -> "Tudo em dia"
-        pendingCount == 1 && completedTodayCount > 0 -> "1 pendente · $completedTodayCount feita(s)"
-        pendingCount == 1 -> "1 tarefa pendente"
-        completedTodayCount > 0 -> "$pendingCount pendentes · $completedTodayCount feita(s)"
-        else -> "$pendingCount tarefas pendentes"
+            if (completedTodayCount == 1) "1 concluída" else "$completedTodayCount concluídas"
+        pendingCount == 0 -> "em dia"
+        pendingCount == 1 -> "1 restante"
+        else -> "$pendingCount restantes"
     }
 
-    private fun buildTaskMetaSummary(task: Task, today: LocalDate): String {
-        val parts = mutableListOf<String>()
-        if (task.isOverdueScheduled(today)) {
-            parts += "Atrasada"
-        }
-        task.scheduledTime?.let { time ->
-            parts += formatTimePt(time)
-        }
-        task.deadlineDate?.let { deadline ->
-            parts += "Prazo ${formatShortDatePt(deadline, today)}"
-        }
-        return parts.joinToString(" · ")
+    private fun buildTrailingTimeLabel(task: Task, today: LocalDate): String = when {
+        task.scheduledTime != null -> formatTimePt(task.scheduledTime)
+        task.isOverdueScheduled(today) -> "Atrasada"
+        task.deadlineDate != null -> formatShortDatePt(task.deadlineDate, today)
+        else -> ""
     }
 }

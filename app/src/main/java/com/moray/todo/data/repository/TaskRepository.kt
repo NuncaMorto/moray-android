@@ -17,6 +17,8 @@ import com.moray.todo.domain.model.Task
 import com.moray.todo.domain.model.TaskDuplicator
 import com.moray.todo.domain.model.TimeBucket
 import com.moray.todo.domain.recurrence.RecurrenceEngine
+import com.moray.todo.domain.sync.SyncConflictEngine
+import com.moray.todo.domain.sync.SyncMergeResult
 import com.moray.todo.notifications.ReminderScheduler
 import com.moray.todo.widget.QuickAddWidget
 import com.moray.todo.widget.TodayTasksWidget
@@ -302,6 +304,57 @@ class TaskRepository(
             tasksCount = backup.tasks.size,
             subtasksCount = subtasksCount
         )
+    }
+
+    /**
+     * Mescla um JSON vindo do Moray Desktop (ou outro aparelho) sem apagar alterações locais.
+     * Tarefas divergentes são retornadas como [SyncMergeResult.conflicts] para resolução humana.
+     */
+    suspend fun mergeBackupJsonWithConflicts(json: String): SyncMergeResult {
+        val backup = BackupSerializer.decode(json)
+        val localProjects = projectDao.getAll().map { it.toDomain() }
+        val localTasks = taskDao.getAllWithSubtasks().map { it.toDomain() }
+
+        val mergeResult = SyncConflictEngine.merge(
+            localProjects = localProjects,
+            localTasks = localTasks,
+            remoteProjects = backup.projects,
+            remoteTasks = backup.tasks
+        )
+
+        val validProjectIds = mergeResult.mergedProjects.map { it.id }.toSet()
+        database.withTransaction {
+            mergeResult.mergedProjects.forEach { project ->
+                projectDao.upsert(project.toEntity())
+            }
+            mergeResult.mergedTasks.forEach { rawTask ->
+                val safeTask = if (rawTask.projectId != null && rawTask.projectId !in validProjectIds) {
+                    rawTask.copy(projectId = null)
+                } else {
+                    rawTask
+                }
+                taskDao.upsertTask(safeTask.toEntity())
+                if (safeTask.subtasks.isNotEmpty()) {
+                    taskDao.upsertSubtasks(
+                        safeTask.subtasks.mapIndexed { idx, sub ->
+                            sub.copy(taskId = safeTask.id, sortOrder = idx).toEntity()
+                        }
+                    )
+                }
+            }
+        }
+
+        rescheduleAllActiveReminders()
+        refreshWidgets()
+        return mergeResult
+    }
+
+    suspend fun applyResolvedConflictTasks(tasks: List<Task>) {
+        tasks.forEach { saveTask(it) }
+    }
+
+    suspend fun refreshAllWidgets() {
+        refreshWidgets()
     }
 
     /**

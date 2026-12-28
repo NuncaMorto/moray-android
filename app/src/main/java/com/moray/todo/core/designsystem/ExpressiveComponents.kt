@@ -302,6 +302,7 @@ fun SegmentedTaskCard(
     onSnoozeTomorrow: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    isPendingSync: Boolean = false,
     @Suppress("UNUSED_PARAMETER")
     onStartFocus: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
@@ -441,6 +442,11 @@ fun SegmentedTaskCard(
         Surface(
             color = containerColor,
             shape = cardShape,
+            border = if (selected) {
+                BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
@@ -468,20 +474,34 @@ fun SegmentedTaskCard(
                         .weight(1f)
                         .padding(top = 12.dp, bottom = 2.dp)
                 ) {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = if (task.isCompleted) FontWeight.Normal else FontWeight.Medium
-                        ),
-                        color = if (task.isCompleted) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = task.title,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (task.isCompleted) FontWeight.Normal else FontWeight.Medium
+                            ),
+                            color = if (task.isCompleted) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isPendingSync) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFC8872B))
+                            )
+                        }
+                    }
 
                     TaskEditorialMetaLine(
                         task = task,

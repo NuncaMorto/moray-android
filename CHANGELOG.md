@@ -1,5 +1,23 @@
 # Changelog — Moray
 
+## [0.7.0] - 2026-12-28
+### Adicionado
+- **FAB Primário de 1 Toque (Things 3 Pattern):** toque simples no FAB `+` abre imediatamente a **Captura Rápida**; **long-press** (com feedback háptico) abre o menu rápido flutuante (`Ditar por voz`, `Modo Foco`, `Novo projeto`).
+- **Linha do Tempo / Time-Block Calmo & Smart Picker:**
+  - Nova faixa de 7 dias (`CalmWeekStrip`), linha de hora atual (`NowTimelineIndicator`), blocos tonais com barra lateral de `3dp` e atalho `+ Bloquear` na visão **Linha do tempo**.
+  - `MorayDatePickerDialog` aprimorado com **4 presets rápidos de 1 toque** (`Hoje`, `Amanhã`, `Próx. seg`, `Sábado`) integrados no cabeçalho sem comprimir a grade mensal em telas compactas.
+- **Captura por Voz Calma (`VoiceCaptureBottomSheet`):** folha dedicada com onda em cápsulas (`CalmCapsuleWaveform`, respeitando `ReducedMotion`), integração com `SpeechRecognizer` local + fallback do sistema e prévia estruturada em tempo real (data/hora e projeto via NLP PT-BR offline).
+- **Offline-First & Resolução de Conflitos Android ↔ Desktop:**
+  - Novo motor JVM puro `SyncConflictEngine` (com suíte `SyncConflictEngineTest`) para mesclagem inteligente de JSONs do Moray Desktop sem apagar alterações locais.
+  - Indicador discreto não-bloqueante no topo (`• N locais`), ponto âmbar `6dp` em tarefas pendentes e folha humana `ConflictResolutionBottomSheet` com comparação lado a lado e opção **`Salvar ambas como cópia separada`** (zero perda de dados).
+- **Widgets Jetpack Glance alinhados às 4 Paletas Autorais:** novo `MorayGlanceTheme` aplicando Papel & Maré, Linho & Terracota, Pedra & Pinho e Grafite & Âmbar no claro e no escuro (inclusive em Android 8–10 / API 26–30), com hairlines inset e captura em 1 toque.
+
+### Melhorado & Corrigido
+- **Mais espaço acima da dobra em `Hoje` (~80dp):** cabeçalho editorial compactado unindo data, progresso tabular, acesso inline a `Planejar (N) ›` e `LinearWavyProgressIndicator` de `4dp`, mantendo 4–5 tarefas visíveis logo na abertura.
+- **Projetos em destaque:** `SmartListsEditorialSection` agora inicia recolhida por padrão (`Listas inteligentes · 4 ⌄`), trazendo os projetos ativos imediatamente acima da dobra.
+- **Multiseleção & `HorizontalFloatingToolbar`:** adicionadas ações diretas de **Concluir**, **Reagendar** (`Hoje`/`Amanhã`/`Próx. seg`), **Mover para projeto**, **Prioridade**, **Focar** e **Excluir**, todas com **Snackbar + Desfazer** e `BackHandler` dedicado para sair da seleção sem fechar o app.
+- **Compatibilidade Android 10 (API 29):** substituído `InputStream.readNBytes` (API 33+) por leitura com buffer compatível com API 26+ em `MorayUpdateManager`, eliminando risco de `NoSuchMethodError` na verificação de atualizações.
+
 ## [0.6.0] - 2026-12-26
 ### Adicionado
 - **Identidade Editorial Autoral (Anti-AI-Slop + M3 Expressive):**

@@ -186,6 +186,23 @@ fun MorayDatePickerDialog(
         initialDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
     }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val today = remember { LocalDate.now() }
+    val nextMonday = remember(today) {
+        val daysUntilMon = ((8 - today.dayOfWeek.value) % 7).let { if (it == 0) 7 else it }
+        today.plusDays(daysUntilMon.toLong())
+    }
+    val nextSaturday = remember(today) {
+        val daysUntilSat = ((6 - today.dayOfWeek.value + 7) % 7).let { if (it == 0) 7 else it }
+        today.plusDays(daysUntilSat.toLong())
+    }
+    val quickPresets = remember(today) {
+        listOf(
+            "Hoje" to today,
+            "Amanhã" to today.plusDays(1),
+            "Próx. seg" to nextMonday,
+            "Sábado" to nextSaturday
+        )
+    }
 
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -225,13 +242,72 @@ fun MorayDatePickerDialog(
     ) {
         DatePicker(
             state = datePickerState,
+            showModeToggle = false,
             title = {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 14.dp, bottom = 4.dp)
                 )
+            },
+            headline = {
+                // Smart Picker: 4 presets rápidos de 1 toque no lugar da headline gigante do DatePicker
+                // (garante zero compressão da grade mensal inclusive em telas compactas API 29)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickPresets.forEach { (label, presetDate) ->
+                        val isPicked = datePickerState.selectedDateMillis?.let { millis ->
+                            Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate() == presetDate
+                        } ?: (initialDate == presetDate)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isPicked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            },
+                            border = BorderStroke(
+                                width = 0.75.dp,
+                                color = if (isPicked) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    onDateSelected(presetDate)
+                                    onDismiss()
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (isPicked) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         )
     }

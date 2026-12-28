@@ -495,7 +495,7 @@ fun ProjectsScreen(
         return
     }
 
-    var smartListsExpanded by remember { mutableStateOf(true) }
+    var smartListsExpanded by remember { mutableStateOf(false) }
     var renamingSmartList by remember { mutableStateOf<SmartList?>(null) }
     var deletingSmartList by remember { mutableStateOf<SmartList?>(null) }
 
@@ -1223,7 +1223,7 @@ private fun SmartListsEditorialSection(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = "Filtros inteligentes",
+                    text = "Listas inteligentes",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1232,7 +1232,7 @@ private fun SmartListsEditorialSection(
                 Text(
                     text = "·  $totalLists",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
             }
             Icon(

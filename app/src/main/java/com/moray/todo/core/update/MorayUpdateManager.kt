@@ -948,8 +948,17 @@ object MorayUpdateManager {
                 throw IllegalStateException("GitHub HTTP $code")
             }
             conn.inputStream.use { input ->
-                val bytes = input.readNBytes(MAX_TEXT_RESPONSE_BYTES)
-                return String(bytes, Charsets.UTF_8)
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (total < MAX_TEXT_RESPONSE_BYTES) {
+                    val toRead = minOf(buf.size, MAX_TEXT_RESPONSE_BYTES - total)
+                    val read = input.read(buf, 0, toRead)
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    total += read
+                }
+                return out.toString(Charsets.UTF_8.name())
             }
         } finally {
             conn.disconnect()

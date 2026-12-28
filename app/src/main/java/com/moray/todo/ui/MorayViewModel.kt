@@ -27,6 +27,9 @@ import com.moray.todo.domain.query.SmartListEngine
 import com.moray.todo.domain.query.TaskQueryEngine
 import com.moray.todo.domain.query.TaskSearchFilter
 import com.moray.todo.domain.query.TaskSortOption
+import com.moray.todo.domain.sync.ConflictResolutionChoice
+import com.moray.todo.domain.sync.SyncConflict
+import com.moray.todo.domain.sync.SyncConflictEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -115,6 +118,11 @@ data class MorayUiState(
     val showSettings: Boolean = false,
     val showWhatsNew: Boolean = false,
     val showDailyReview: Boolean = false,
+    val showVoiceSheet: Boolean = false,
+    val showConflictSheet: Boolean = false,
+    val pendingSyncTaskIds: Set<String> = emptySet(),
+    val syncConflicts: List<SyncConflict> = emptyList(),
+    val selectedTimelineDate: LocalDate = LocalDate.now(),
     val focusSession: FocusSessionState = FocusSessionState(),
     val today: LocalDate = LocalDate.now()
 ) {
@@ -162,7 +170,12 @@ private data class TransientUiState(
     val showLogbook: Boolean = false,
     val showSettings: Boolean = false,
     val showWhatsNew: Boolean = false,
-    val showDailyReview: Boolean = false
+    val showDailyReview: Boolean = false,
+    val showVoiceSheet: Boolean = false,
+    val showConflictSheet: Boolean = false,
+    val pendingSyncTaskIds: Set<String> = emptySet(),
+    val syncConflicts: List<SyncConflict> = emptyList(),
+    val selectedTimelineDate: LocalDate? = null
 )
 
 class MorayViewModel(
@@ -245,6 +258,11 @@ class MorayViewModel(
             showSettings = ui.showSettings,
             showWhatsNew = ui.showWhatsNew,
             showDailyReview = ui.showDailyReview,
+            showVoiceSheet = ui.showVoiceSheet,
+            showConflictSheet = ui.showConflictSheet,
+            pendingSyncTaskIds = ui.pendingSyncTaskIds.filter { id -> tasks.any { it.id == id } }.toSet(),
+            syncConflicts = ui.syncConflicts,
+            selectedTimelineDate = ui.selectedTimelineDate ?: today,
             focusSession = focus,
             today = today
         )
@@ -448,6 +466,18 @@ class MorayViewModel(
         transientState.update { it.copy(showDailyReview = show) }
     }
 
+    fun setShowVoiceSheet(show: Boolean) {
+        transientState.update { it.copy(showVoiceSheet = show) }
+    }
+
+    fun setShowConflictSheet(show: Boolean) {
+        transientState.update { it.copy(showConflictSheet = show) }
+    }
+
+    fun setSelectedTimelineDate(date: LocalDate) {
+        transientState.update { it.copy(selectedTimelineDate = date) }
+    }
+
     fun toggleTaskSelection(taskId: String) {
         transientState.update { state ->
             val next = if (taskId in state.selectedTaskIds) {
@@ -509,6 +539,7 @@ class MorayViewModel(
                 reminderEnabled = !forceInbox && (overrideTime != null || parsed.reminderEnabled)
             )
             repository.saveTask(task)
+            transientState.update { it.copy(pendingSyncTaskIds = it.pendingSyncTaskIds + task.id) }
             _snackbarEvents.tryEmit(SnackbarMessage("Tarefa adicionada"))
         }
     }
@@ -516,6 +547,7 @@ class MorayViewModel(
     fun saveTask(task: Task) {
         viewModelScope.launch {
             repository.saveTask(task)
+            transientState.update { it.copy(pendingSyncTaskIds = it.pendingSyncTaskIds + task.id) }
         }
     }
 
@@ -599,43 +631,113 @@ class MorayViewModel(
         }
     }
 
+    fun batchCompleteSelected() {
+        val ids = uiState.value.selectedTaskIds
+        if (ids.isEmpty()) return
+        val snapshot = uiState.value.tasks.filter { it.id in ids }
+        viewModelScope.launch {
+            snapshot.filter { !it.isCompleted }.forEach { task ->
+                repository.toggleTaskCompletion(task.id)
+            }
+            clearSelection()
+            _snackbarEvents.tryEmit(
+                SnackbarMessage(
+                    message = "${snapshot.size} tarefa(s) concluída(s)",
+                    undoLabel = "Desfazer",
+                    undoAction = {
+                        viewModelScope.launch {
+                            snapshot.forEach { repository.saveTask(it) }
+                        }
+                    }
+                )
+            )
+        }
+    }
+
     fun batchRescheduleSelected(targetDate: LocalDate) {
         val ids = uiState.value.selectedTaskIds
         if (ids.isEmpty()) return
+        val snapshot = uiState.value.tasks.filter { it.id in ids }
         viewModelScope.launch {
             repository.rescheduleTasks(ids, targetDate)
+            transientState.update { it.copy(pendingSyncTaskIds = it.pendingSyncTaskIds + ids) }
             clearSelection()
-            _snackbarEvents.tryEmit(SnackbarMessage("${ids.size} tarefa(s) reagendada(s)"))
+            _snackbarEvents.tryEmit(
+                SnackbarMessage(
+                    message = "${ids.size} tarefa(s) reagendada(s)",
+                    undoLabel = "Desfazer",
+                    undoAction = {
+                        viewModelScope.launch {
+                            snapshot.forEach { repository.saveTask(it) }
+                        }
+                    }
+                )
+            )
         }
     }
 
     fun batchSetPrioritySelected(priority: Priority) {
         val ids = uiState.value.selectedTaskIds
         if (ids.isEmpty()) return
+        val snapshot = uiState.value.tasks.filter { it.id in ids }
         viewModelScope.launch {
             repository.setPriorityForTasks(ids, priority)
+            transientState.update { it.copy(pendingSyncTaskIds = it.pendingSyncTaskIds + ids) }
             clearSelection()
-            _snackbarEvents.tryEmit(SnackbarMessage("Prioridade atualizada"))
+            _snackbarEvents.tryEmit(
+                SnackbarMessage(
+                    message = "Prioridade atualizada (${ids.size})",
+                    undoLabel = "Desfazer",
+                    undoAction = {
+                        viewModelScope.launch {
+                            snapshot.forEach { repository.saveTask(it) }
+                        }
+                    }
+                )
+            )
         }
     }
 
     fun batchMoveSelectedToProject(projectId: String?) {
         val ids = uiState.value.selectedTaskIds
         if (ids.isEmpty()) return
+        val snapshot = uiState.value.tasks.filter { it.id in ids }
         viewModelScope.launch {
             repository.moveTasksToProject(ids, projectId)
+            transientState.update { it.copy(pendingSyncTaskIds = it.pendingSyncTaskIds + ids) }
             clearSelection()
-            _snackbarEvents.tryEmit(SnackbarMessage("Tarefas movidas"))
+            _snackbarEvents.tryEmit(
+                SnackbarMessage(
+                    message = "${ids.size} tarefa(s) movida(s)",
+                    undoLabel = "Desfazer",
+                    undoAction = {
+                        viewModelScope.launch {
+                            snapshot.forEach { repository.saveTask(it) }
+                        }
+                    }
+                )
+            )
         }
     }
 
     fun batchDeleteSelected() {
         val ids = uiState.value.selectedTaskIds
         if (ids.isEmpty()) return
+        val snapshot = uiState.value.tasks.filter { it.id in ids }
         viewModelScope.launch {
             repository.deleteTasks(ids)
             clearSelection()
-            _snackbarEvents.tryEmit(SnackbarMessage("${ids.size} tarefa(s) excluída(s)"))
+            _snackbarEvents.tryEmit(
+                SnackbarMessage(
+                    message = "${snapshot.size} tarefa(s) excluída(s)",
+                    undoLabel = "Desfazer",
+                    undoAction = {
+                        viewModelScope.launch {
+                            snapshot.forEach { repository.saveTask(it) }
+                        }
+                    }
+                )
+            )
         }
     }
 
@@ -820,27 +922,57 @@ class MorayViewModel(
 
     // --- Backup Local JSON (100% Offline) ---
 
-    suspend fun generateBackupJson() = repository.exportBackupJson()
+    suspend fun generateBackupJson() = repository.exportBackupJson().also {
+        transientState.update { it.copy(pendingSyncTaskIds = emptySet()) }
+    }
 
     fun restoreBackupJson(json: String) {
         viewModelScope.launch {
-            runCatching { repository.importBackupJson(json) }
+            runCatching { repository.mergeBackupJsonWithConflicts(json) }
                 .onSuccess { result ->
                     closeTaskDetail()
-                    openProject(null)
                     setShowSettings(false)
-                    _snackbarEvents.tryEmit(
-                        SnackbarMessage(
-                            "Backup restaurado: ${result.projectsCount} projeto(s) e ${result.tasksCount} tarefa(s)"
+                    transientState.update {
+                        it.copy(
+                            pendingSyncTaskIds = emptySet(),
+                            syncConflicts = result.conflicts,
+                            showConflictSheet = result.conflicts.isNotEmpty()
                         )
-                    )
+                    }
+                    val msg = if (result.conflicts.isNotEmpty()) {
+                        "${result.autoMergedCount} sincronizada(s) · ${result.conflicts.size} conflito(s) aguardando revisão"
+                    } else {
+                        "Sincronização concluída: ${result.mergedProjects.size} projeto(s), ${result.mergedTasks.size} tarefa(s)"
+                    }
+                    _snackbarEvents.tryEmit(SnackbarMessage(msg))
                 }
                 .onFailure { error ->
                     val detail = error.message?.take(90) ?: "formato inválido"
                     _snackbarEvents.tryEmit(
-                        SnackbarMessage("Não foi possível restaurar o backup: $detail")
+                        SnackbarMessage("Não foi possível importar o arquivo: $detail")
                     )
                 }
+        }
+    }
+
+    fun resolveSyncConflict(conflict: SyncConflict, choice: ConflictResolutionChoice) {
+        viewModelScope.launch {
+            val resolvedTasks = SyncConflictEngine.resolveConflict(conflict, choice)
+            repository.applyResolvedConflictTasks(resolvedTasks)
+            val remaining = uiState.value.syncConflicts.filterNot { it.taskId == conflict.taskId }
+            transientState.update {
+                it.copy(
+                    syncConflicts = remaining,
+                    pendingSyncTaskIds = it.pendingSyncTaskIds - conflict.taskId,
+                    showConflictSheet = remaining.isNotEmpty()
+                )
+            }
+            val label = when (choice) {
+                ConflictResolutionChoice.KEEP_LOCAL -> "Versão deste aparelho mantida"
+                ConflictResolutionChoice.KEEP_REMOTE -> "Versão do Desktop aplicada"
+                ConflictResolutionChoice.SAVE_BOTH_AS_COPY -> "Ambas as versões salvas sem perda"
+            }
+            _snackbarEvents.tryEmit(SnackbarMessage(label))
         }
     }
 
@@ -865,9 +997,18 @@ class MorayViewModel(
 
     // --- User Preferences ---
 
-    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
-    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setDynamicColor(enabled) }
-    fun setPalette(palette: AppThemePalette) = viewModelScope.launch { preferencesRepository.setPalette(palette) }
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
+        preferencesRepository.setThemeMode(mode)
+        repository.refreshAllWidgets()
+    }
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch {
+        preferencesRepository.setDynamicColor(enabled)
+        repository.refreshAllWidgets()
+    }
+    fun setPalette(palette: AppThemePalette) = viewModelScope.launch {
+        preferencesRepository.setPalette(palette)
+        repository.refreshAllWidgets()
+    }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setReducedMotion(enabled) }
     fun setShowCompletedToday(show: Boolean) = viewModelScope.launch { preferencesRepository.setShowCompletedToday(show) }
     fun setDefaultFocusMinutes(minutes: Int) = viewModelScope.launch { preferencesRepository.setDefaultFocusMinutes(minutes) }

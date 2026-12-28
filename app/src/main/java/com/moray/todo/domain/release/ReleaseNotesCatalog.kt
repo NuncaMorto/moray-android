@@ -18,6 +18,17 @@ object ReleaseNotesCatalog {
 
     val entries: List<ReleaseNoteEntry> = listOf(
         ReleaseNoteEntry(
+            versionName = "0.7.0",
+            releaseDate = "2026-12-28",
+            headline = "FAB em 1 toque, Time-Block calmo, Captura por Voz, Conflitos Offline-First e Glance nas 4 paletas",
+            highlights = listOf(
+                "**Captura em 1 toque:** toque simples no botão `+` abre **Nova tarefa** na hora; segure o botão (**long-press**) para acessar **Ditar por voz**, **Modo Foco** e **Novo projeto**.",
+                "**Mais espaço acima da dobra:** cabeçalho editorial enxuto em **Hoje** (~80dp extras com acesso inline a *Planejar*) e **Listas inteligentes** recolhidas por padrão em **Projetos**.",
+                "**Linha do Tempo & Smart Picker:** faixa semanal de 7 dias, linha de hora atual, blocos tonais com barra lateral limpa e seletor de data com 4 atalhos rápidos (`Hoje`, `Amanhã`, `Próx. seg`, `Sábado`).",
+                "**Fluxos avançados refinados:** barra flutuante de multiseleção com **Concluir**, **Reagendar**, **Projeto** e **Desfazer**; folha calma de **Captura por Voz** com onda em cápsulas e prévia NLP; mesclagem **Offline-First** com resolução de conflitos (**Salvar ambas como cópia**); e widgets **Jetpack Glance** fiéis às 4 paletas autorais."
+            )
+        ),
+        ReleaseNoteEntry(
             versionName = "0.6.0",
             releaseDate = "2026-12-26",
             headline = "Identidade editorial autoral, atualizações in-app via GitHub e polimento extremo",

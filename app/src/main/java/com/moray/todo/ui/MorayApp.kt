@@ -17,8 +17,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,13 +32,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -53,8 +61,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,9 +73,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,7 +85,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -102,6 +111,7 @@ import com.moray.todo.ui.screens.InboxScreen
 import com.moray.todo.ui.screens.ProjectsScreen
 import com.moray.todo.ui.screens.TodayScreen
 import com.moray.todo.ui.screens.UpcomingScreen
+import com.moray.todo.ui.sheets.ConflictResolutionBottomSheet
 import com.moray.todo.ui.sheets.DailyReviewDialog
 import com.moray.todo.ui.sheets.LogbookBottomSheet
 import com.moray.todo.ui.sheets.ProjectEditorDialog
@@ -109,6 +119,7 @@ import com.moray.todo.ui.sheets.QuickAddBottomSheet
 import com.moray.todo.ui.sheets.SearchBottomSheet
 import com.moray.todo.ui.sheets.SettingsBottomSheet
 import com.moray.todo.ui.sheets.TaskDetailBottomSheet
+import com.moray.todo.ui.sheets.VoiceCaptureBottomSheet
 import com.moray.todo.ui.sheets.WhatsNewDialog
 import com.moray.todo.ui.update.MorayUpdateBanner
 import com.moray.todo.ui.update.MorayUpdateBottomSheet
@@ -116,7 +127,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
+@OptIn(
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalSharedTransitionApi::class,
+    ExperimentalFoundationApi::class
+)
 @Composable
 fun MorayApp(
     viewModel: MorayViewModel,
@@ -128,10 +143,13 @@ fun MorayApp(
     val updateSheetOpen by MorayUpdateManager.isSheetOpen.collectAsStateWithLifecycle()
     val installerHandoffActive by MorayUpdateManager.installerHandoffActive.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var priorityMenuExpanded by remember { mutableStateOf(false) }
+    var rescheduleMenuExpanded by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
 
     val reminderScheduler = remember(context) { ReminderScheduler(context) }
     var canScheduleExactAlarms by remember { mutableStateOf(reminderScheduler.canScheduleExactAlarms()) }
@@ -236,6 +254,10 @@ fun MorayApp(
 
     BackHandler(enabled = fabMenuExpanded && state.editingTask == null) {
         fabMenuExpanded = false
+    }
+
+    BackHandler(enabled = state.isSelectionMode && state.editingTask == null) {
+        viewModel.clearSelection()
     }
 
     BackHandler(enabled = state.focusSession.active && !state.focusSession.minimized) {
@@ -425,7 +447,72 @@ fun MorayApp(
                                                                 ),
                                                                 modifier = Modifier.padding(horizontal = 4.dp)
                                                             )
-                                                            Spacer(Modifier.width(4.dp))
+                                                            Spacer(Modifier.width(2.dp))
+                                                            IconButton(onClick = { viewModel.batchCompleteSelected() }) {
+                                                                Icon(
+                                                                    Icons.Outlined.CheckCircle,
+                                                                    contentDescription = "Concluir selecionadas",
+                                                                    tint = MaterialTheme.colorScheme.primary
+                                                                )
+                                                            }
+                                                            Box {
+                                                                IconButton(onClick = { rescheduleMenuExpanded = true }) {
+                                                                    Icon(Icons.Outlined.CalendarMonth, contentDescription = "Reagendar selecionadas")
+                                                                }
+                                                                DropdownMenu(
+                                                                    expanded = rescheduleMenuExpanded,
+                                                                    onDismissRequest = { rescheduleMenuExpanded = false }
+                                                                ) {
+                                                                    DropdownMenuItem(
+                                                                        text = { Text("Hoje") },
+                                                                        onClick = {
+                                                                            rescheduleMenuExpanded = false
+                                                                            viewModel.batchRescheduleSelected(state.today)
+                                                                        }
+                                                                    )
+                                                                    DropdownMenuItem(
+                                                                        text = { Text("Amanhã") },
+                                                                        onClick = {
+                                                                            rescheduleMenuExpanded = false
+                                                                            viewModel.batchRescheduleSelected(state.today.plusDays(1))
+                                                                        }
+                                                                    )
+                                                                    val daysUntilMon = ((8 - state.today.dayOfWeek.value) % 7).let { if (it == 0) 7 else it }
+                                                                    DropdownMenuItem(
+                                                                        text = { Text("Próxima segunda") },
+                                                                        onClick = {
+                                                                            rescheduleMenuExpanded = false
+                                                                            viewModel.batchRescheduleSelected(state.today.plusDays(daysUntilMon.toLong()))
+                                                                        }
+                                                                    )
+                                                                }
+                                                            }
+                                                            Box {
+                                                                IconButton(onClick = { projectMenuExpanded = true }) {
+                                                                    Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = "Mover para projeto")
+                                                                }
+                                                                DropdownMenu(
+                                                                    expanded = projectMenuExpanded,
+                                                                    onDismissRequest = { projectMenuExpanded = false }
+                                                                ) {
+                                                                    DropdownMenuItem(
+                                                                        text = { Text("Sem projeto (Inbox)") },
+                                                                        onClick = {
+                                                                            projectMenuExpanded = false
+                                                                            viewModel.batchMoveSelectedToProject(null)
+                                                                        }
+                                                                    )
+                                                                    state.projects.forEach { proj ->
+                                                                        DropdownMenuItem(
+                                                                            text = { Text(proj.name) },
+                                                                            onClick = {
+                                                                                projectMenuExpanded = false
+                                                                                viewModel.batchMoveSelectedToProject(proj.id)
+                                                                            }
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
                                                             if (state.selectedTaskIds.size == 1) {
                                                                 val singleSelected = state.tasks.firstOrNull {
                                                                     it.id == state.selectedTaskIds.first() && !it.isCompleted
@@ -440,12 +527,6 @@ fun MorayApp(
                                                                         Icon(Icons.Outlined.Timer, contentDescription = "Focar nesta tarefa")
                                                                     }
                                                                 }
-                                                            }
-                                                            IconButton(onClick = { viewModel.batchRescheduleSelected(state.today) }) {
-                                                                Icon(Icons.Outlined.Today, contentDescription = "Mover para hoje")
-                                                            }
-                                                            IconButton(onClick = { viewModel.batchRescheduleSelected(state.today.plusDays(1)) }) {
-                                                                Icon(Icons.Outlined.CalendarMonth, contentDescription = "Adiar para amanhã")
                                                             }
                                                             Box {
                                                                 IconButton(onClick = { priorityMenuExpanded = true }) {
@@ -520,6 +601,8 @@ fun MorayApp(
                                                     },
                                                     onTaskLongClick = { viewModel.toggleTaskSelection(it.id) },
                                                     onStartFocus = { viewModel.startFocus(it) },
+                                                    onSelectTimelineDate = viewModel::setSelectedTimelineDate,
+                                                    onOpenConflictSheet = { viewModel.setShowConflictSheet(true) },
                                                     listState = todayListState
                                                 )
 
@@ -586,60 +669,93 @@ fun MorayApp(
                                             }
                                         }
 
-                                        // FAB posicionado diretamente a ~16dp da NavigationBar (sem padding duplo do Scaffold)
+                                        // FAB Primário de 1 Toque (Things 3 Pattern):
+                                        // Toque simples = Nova tarefa imediata; Long-press = menu rápido (Voz, Modo Foco, Novo projeto)
                                         if (!state.isSelectionMode) {
-                                            FloatingActionButtonMenu(
-                                                expanded = fabMenuExpanded,
-                                                modifier = Modifier.align(Alignment.BottomEnd),
-                                                button = {
-                                                    ToggleFloatingActionButton(
-                                                        checked = fabMenuExpanded,
-                                                        onCheckedChange = { fabMenuExpanded = it },
-                                                        containerColor = ToggleFloatingActionButtonDefaults.containerColor(
-                                                            initialColor = MaterialTheme.colorScheme.primary,
-                                                            finalColor = MaterialTheme.colorScheme.primary
-                                                        )
+                                            if (fabMenuExpanded) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f))
+                                                        .clickable { fabMenuExpanded = false }
+                                                )
+                                            }
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(end = 16.dp, bottom = 16.dp)
+                                            ) {
+                                                AnimatedVisibility(
+                                                    visible = fabMenuExpanded,
+                                                    enter = fadeIn(tween(140)) + slideInVertically { it / 3 },
+                                                    exit = fadeOut(tween(100)) + slideOutVertically { it / 3 }
+                                                ) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.End,
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
+                                                        QuickFabMenuPill(
+                                                            label = "Ditar por voz",
+                                                            icon = Icons.Outlined.Mic,
+                                                            onClick = {
+                                                                fabMenuExpanded = false
+                                                                viewModel.setShowVoiceSheet(true)
+                                                            }
+                                                        )
+                                                        QuickFabMenuPill(
+                                                            label = "Modo Foco",
+                                                            icon = Icons.Outlined.Timer,
+                                                            onClick = {
+                                                                fabMenuExpanded = false
+                                                                viewModel.startFocus()
+                                                            }
+                                                        )
+                                                        QuickFabMenuPill(
+                                                            label = "Novo projeto",
+                                                            icon = Icons.Outlined.CreateNewFolder,
+                                                            onClick = {
+                                                                fabMenuExpanded = false
+                                                                viewModel.openProjectEditor(null)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                    shadowElevation = 4.dp,
+                                                    modifier = Modifier
+                                                        .size(56.dp)
+                                                        .clip(RoundedCornerShape(18.dp))
+                                                        .combinedClickable(
+                                                            role = Role.Button,
+                                                            onClickLabel = "Nova tarefa",
+                                                            onLongClickLabel = "Abrir ações rápidas (Voz, Foco, Novo projeto)",
+                                                            onClick = {
+                                                                if (fabMenuExpanded) {
+                                                                    fabMenuExpanded = false
+                                                                } else {
+                                                                    viewModel.openQuickAdd(projectId = state.selectedProjectId)
+                                                                }
+                                                            },
+                                                            onLongClick = {
+                                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                fabMenuExpanded = !fabMenuExpanded
+                                                            }
+                                                        )
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             imageVector = if (fabMenuExpanded) Icons.Outlined.Close else Icons.Outlined.Add,
-                                                            contentDescription = if (fabMenuExpanded) "Fechar ações" else "Criar",
+                                                            contentDescription = if (fabMenuExpanded) "Fechar menu rápido" else "Nova tarefa",
                                                             tint = MaterialTheme.colorScheme.onPrimary
                                                         )
                                                     }
                                                 }
-                                            ) {
-                                                FloatingActionButtonMenuItem(
-                                                    onClick = {
-                                                        fabMenuExpanded = false
-                                                        viewModel.openQuickAdd(projectId = state.selectedProjectId)
-                                                    },
-                                                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                                                    text = { Text("Nova tarefa") }
-                                                )
-                                                FloatingActionButtonMenuItem(
-                                                    onClick = {
-                                                        fabMenuExpanded = false
-                                                        onLaunchVoiceCapture()
-                                                    },
-                                                    icon = { Icon(Icons.Outlined.Mic, contentDescription = null) },
-                                                    text = { Text("Ditar tarefa") }
-                                                )
-                                                FloatingActionButtonMenuItem(
-                                                    onClick = {
-                                                        fabMenuExpanded = false
-                                                        viewModel.startFocus()
-                                                    },
-                                                    icon = { Icon(Icons.Outlined.Timer, contentDescription = null) },
-                                                    text = { Text("Modo Foco") }
-                                                )
-                                                FloatingActionButtonMenuItem(
-                                                    onClick = {
-                                                        fabMenuExpanded = false
-                                                        viewModel.openProjectEditor(null)
-                                                    },
-                                                    icon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
-                                                    text = { Text("Novo projeto") }
-                                                )
                                             }
                                         }
                                     }
@@ -807,8 +923,77 @@ fun MorayApp(
                             onDismiss = { viewModel.setShowWhatsNew(false) }
                         )
                     }
+
+                    if (state.showVoiceSheet) {
+                        VoiceCaptureBottomSheet(
+                            projects = state.projects,
+                            today = state.today,
+                            onFallbackSystemVoice = onLaunchVoiceCapture,
+                            onDismiss = { viewModel.setShowVoiceSheet(false) },
+                            onConfirmTask = { rawText, date, time, deadline, priority, projectId ->
+                                viewModel.createTaskFromQuickAdd(
+                                    rawText = rawText,
+                                    overrideDate = date,
+                                    overrideTime = time,
+                                    overrideDeadline = deadline,
+                                    overridePriority = priority,
+                                    overrideProjectId = projectId
+                                )
+                            }
+                        )
+                    }
+
+                    if (state.showConflictSheet) {
+                        ConflictResolutionBottomSheet(
+                            pendingCount = state.pendingSyncTaskIds.size,
+                            conflicts = state.syncConflicts,
+                            today = state.today,
+                            onResolveConflict = viewModel::resolveSyncConflict,
+                            onExportNow = {
+                                exportBackupLauncher.launch("moray-backup-${state.today}.json")
+                            },
+                            onImportMerge = {
+                                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            onDismiss = { viewModel.setShowConflictSheet(false) }
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickFabMenuPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }
